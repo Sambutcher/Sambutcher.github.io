@@ -127,6 +127,10 @@ input{font:inherit;font-size:17px;min-height:48px;border-radius:12px;border:3px 
 <script>
 {
 const $=s=>document.querySelector(s);
+/* Bloque le zoom au double-tap et au pincement (iOS ignore user-scalable) */
+{let last=0;document.addEventListener('touchend',e=>{const t=Date.now();if(t-last<350)e.preventDefault();last=t},{passive:false});
+document.addEventListener('gesturestart',e=>e.preventDefault());
+document.addEventListener('dblclick',e=>e.preventDefault());}
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const KEY='factoRush.v1';
 const DUR=120;
