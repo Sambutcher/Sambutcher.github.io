@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Facto Rush</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: arcade card game, energetic but not babyish (12 y.o.)
+   IDEA: a card table — the target is a big token, factors are playing cards dropped into "□ × □"
+   PICTURE: the live board itself (token + equation + hand of cards)
+   COLOUR and TYPE: tomato red table, cream cards, ink, sunny yellow accent; Lilita One + Nunito
+   LAYOUT: top HUD bar, token centre, equation, card hand at thumb height; stacks on narrow screens */
+:root{color-scheme:light dark;
+--bg:light-dark(#f2543a,#2b1210);--bg2:light-dark(#d8432b,#1d0b09);
+--card:light-dark(#fff8ea,#fff1d6);--ink:#1c1a2b;--on:light-dark(#fff,#ffe9d9);
+--acc:#ffd23f;--ok:#2fbf71;--bad:#1c1a2b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:radial-gradient(circle at 50% 30%,var(--bg),var(--bg2));color:var(--on);font:17px/1.45 Nunito,system-ui,sans-serif;overflow-x:clip;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+h1,h2,.big,.btn,.card,.token{font-family:"Lilita One",system-ui,sans-serif;font-weight:400}
+.screen{display:none;min-height:100%;padding:max(20px,3vw);flex-direction:column;align-items:center;gap:18px}
+.screen.on{display:flex}
+#game{height:100vh;height:100dvh;overflow:hidden;gap:clamp(6px,1.6vh,14px);padding:max(10px,1.5vh) max(12px,3vw)}
+h1{font-size:clamp(48px,9vw,88px);line-height:1;margin:16px 0 0;color:var(--acc);text-shadow:0 5px 0 var(--ink)}
+h2{font-size:34px;margin:0;line-height:1.05}
+.sub{margin:0;max-width:34em;text-align:center;font-weight:600}
+.panel{background:var(--card);color:var(--ink);border-radius:22px;padding:20px;width:min(560px,100%);box-shadow:0 8px 0 rgba(0,0,0,.25)}
+.btn{border:0;border-radius:16px;min-height:56px;padding:0 26px;font-size:24px;background:var(--acc);color:var(--ink);box-shadow:0 6px 0 var(--ink);cursor:pointer}
+.btn:active{transform:translateY(4px);box-shadow:0 2px 0 var(--ink)}
+.btn.ghost{background:transparent;color:var(--on);box-shadow:inset 0 0 0 3px var(--on);font-size:19px;min-height:48px}
+.btn:focus-visible,input:focus-visible{outline:4px solid #fff;outline-offset:3px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+input{font:inherit;font-size:17px;min-height:48px;border-radius:12px;border:3px solid var(--ink);padding:0 12px;flex:1;color:var(--ink);background:#fff}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:0;font:800 16px Nunito,sans-serif;border-radius:99px;padding:9px 15px;background:#f0e2c4;color:var(--ink);min-height:44px;cursor:pointer}
+.chip.sel{background:var(--ink);color:var(--acc)}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0}
+.stat{background:#f6ead0;border-radius:14px;padding:10px;text-align:center}
+.stat b{display:block;font:30px "Lilita One",sans-serif}
+.stat span{font-size:14px}
+.muted{font-size:14px;opacity:.75;margin:6px 0}
+/* game */
+.hud{width:min(980px,100%);display:grid;grid-template-columns:auto 1fr auto;gap:14px;align-items:center}
+.hud .big{font-size:30px}
+.bar{height:18px;border-radius:99px;background:rgba(0,0,0,.25);overflow:hidden}
+.bar i{display:block;height:100%;width:100%;background:var(--acc);border-radius:99px;transition:width .25s linear}
+.bar.low i{background:#fff}
+.mult{color:var(--acc)}
+.board{display:flex;flex-direction:column;align-items:center;gap:clamp(6px,1.6vh,14px);width:min(980px,100%);flex:1;min-height:0;justify-content:center}
+.token{width:min(24vw,25vh,210px);min-width:88px;aspect-ratio:1;border-radius:50%;background:var(--acc);color:var(--ink);display:grid;place-items:center;font-size:clamp(40px,min(11vw,12vh),100px);box-shadow:0 10px 0 var(--ink),inset 0 -12px 0 rgba(0,0,0,.12)}
+.token.pop{animation:pop .35s}
+.left{font-weight:800;font-size:18px;text-align:center;min-height:26px}
+.found{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;min-height:44px}
+.found span{background:var(--ok);color:#fff;border-radius:12px;padding:8px 14px;font:22px "Lilita One",sans-serif}
+.eq{display:flex;align-items:center;gap:clamp(8px,1.5vh,14px);padding:clamp(6px,1.2vh,12px) 18px;border-radius:24px;background:rgba(0,0,0,.18)}
+.eq.over{background:rgba(255,255,255,.25)}
+.eq .x{font:min(52px,7vh) "Lilita One",sans-serif}
+.slot{width:min(98px,17vh);height:min(128px,22vh);border-radius:16px;border:4px dashed rgba(255,255,255,.7);display:grid;place-items:center;font:min(56px,9vh) "Lilita One",sans-serif;cursor:pointer}
+.slot.full{background:var(--card);color:var(--ink);border:4px solid var(--ink);box-shadow:0 6px 0 var(--ink)}
+.slot.over{background:rgba(255,255,255,.35)}
+.eq.shake{animation:shake .4s}.eq.good .slot{background:var(--ok);color:#fff}
+.hand{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-content:center;width:min(980px,100%);flex:none}
+.card{height:min(100px,13vh);aspect-ratio:.76;border-radius:14px;background:var(--card);color:var(--ink);display:grid;place-items:center;font-size:min(40px,6vh);box-shadow:0 6px 0 var(--ink);touch-action:none;cursor:grab;position:relative}
+.card::after{content:"";position:absolute;inset:6px;border-radius:9px;border:2px solid #f0d9a8;pointer-events:none}
+.card.none{aspect-ratio:auto;height:min(56px,9vh);padding:0 16px;font-size:min(24px,4vh);background:var(--ink);color:var(--acc)}
+.card.none::after{border-color:#3a3650}
+.ghost{position:fixed;z-index:50;pointer-events:none;transform:translate(-50%,-60%) rotate(-6deg) scale(1.1)}
+.msg{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%);font:clamp(36px,7vw,64px) "Lilita One",sans-serif;color:#fff;text-shadow:0 5px 0 var(--ink);pointer-events:none;opacity:0;z-index:40;white-space:nowrap}
+.msg.show{animation:msg 1s}
+.tools{display:flex;gap:10px}
+#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:60}
+.end b.score{font:72px "Lilita One",sans-serif;display:block;text-align:center;color:var(--ink);line-height:1}
+@keyframes pop{50%{transform:scale(1.15)}}
+@keyframes shake{20%,60%{transform:translateX(-12px)}40%,80%{transform:translateX(12px)}}
+@keyframes msg{0%{opacity:0;transform:translate(-50%,-30%) scale(.6)}20%{opacity:1;transform:translate(-50%,-50%) scale(1.05)}80%{opacity:1}100%{opacity:0;transform:translate(-50%,-70%)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media(max-aspect-ratio:1/1){.card{height:min(100px,10.5vh)}.card.none{height:min(56px,7vh)}.hud .big{font-size:22px}}
+</style>
+</head>
+<body>
+
+<section class="screen on" id="home">
+  <h1>Facto Rush</h1>
+  <p class="sub">Un nombre apparaît : glisse deux cartes pour trouver <b>toutes</b> les multiplications qui y mènent. Pas de ×1, et 3×4 = 4×3. Si aucune n'existe, joue la carte « Aucune ».</p>
+  <div class="panel">
+    <h2>Qui joue ?</h2>
+    <div class="chips" id="profiles" style="margin:12px 0"></div>
+    <form class="row" id="newp"><input id="pname" maxlength="16" placeholder="Nouveau joueur" aria-label="Nom du nouveau joueur"><button class="btn" style="font-size:19px;min-height:48px">Ajouter</button></form>
+    <div id="pstats"></div>
+  </div>
+  <div class="row" style="justify-content:center">
+    <button class="btn" id="play">Jouer · 2 min</button>
+    <button class="btn ghost" id="review">Revoir mes erreurs</button>
+  </div>
+</section>
+
+<section class="screen" id="game">
+  <div class="hud">
+    <div class="big" id="score">0</div>
+    <div class="bar" id="bar"><i></i></div>
+    <div class="big"><span id="time">2:00</span> <span class="mult" id="mult"></span></div>
+  </div>
+  <div class="board">
+    <div class="token" id="target">12</div>
+    <div class="left" id="left"></div>
+    <div class="found" id="found"></div>
+    <div class="eq" id="eq">
+      <div class="slot" data-i="0"></div><span class="x">×</span><div class="slot" data-i="1"></div>
+    </div>
+  </div>
+  <div class="hand" id="hand"></div>
+  <div class="tools"><button class="btn ghost" id="skip">Passer</button><button class="btn ghost" id="quit">Arrêter</button></div>
+</section>
+
+<section class="screen" id="end">
+  <h1>Temps écoulé !</h1>
+  <div class="panel end" id="endbox"></div>
+  <div class="row" style="justify-content:center"><button class="btn" id="again">Rejouer</button><button class="btn ghost" id="menu">Menu</button></div>
+</section>
+
+<div class="msg" id="msg"></div>
+<canvas id="fx"></canvas>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const KEY='factoRush.v1';
+const DUR=120;
+let db={cur:null,players:{}};
+try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.players)db=s}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}};
+const player=()=>db.players[db.cur];
+
+/* ---------- maths ---------- */
+const pairs=n=>{const r=[];for(let a=2;a*a<=n;a++)if(n%a===0)r.push([a,n/a]);return r};
+const rnd=n=>Math.floor(Math.random()*n);
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=rnd(i+1);[a[i],a[j]]=[a[j],a[i]]}return a};
+
+/* ---------- home ---------- */
+function renderHome(){
+  const names=Object.keys(db.players);
+  $('#profiles').innerHTML=names.length?names.map(n=>`<button class="chip${n===db.cur?' sel':''}" data-n="${esc(n)}">${esc(n)}</button>`).join(''):'<span class="muted">Ajoute un joueur pour commencer.</span>';
+  const p=player();
+  if(!p){$('#pstats').innerHTML='';$('#play').disabled=$('#review').disabled=true;return}
+  $('#play').disabled=false;
+  const top=Object.entries(p.miss).filter(e=>e[1]>0).sort((a,b)=>b[1]-a[1]).slice(0,10);
+  $('#review').disabled=!top.length;
+  const last=p.games.slice(-5).reverse();
+  $('#pstats').innerHTML=`<div class="stats">
+    <div class="stat"><b>${p.best}</b><span>record</span></div>
+    <div class="stat"><b>${p.games.length}</b><span>parties</span></div>
+    <div class="stat"><b>${Object.keys(p.ok).length}</b><span>nombres maîtrisés</span></div></div>
+    <p class="muted"><b>À revoir :</b> ${top.length?top.map(e=>e[0]).join(', '):'rien pour l’instant, bravo !'}</p>
+    ${last.length?`<p class="muted"><b>Dernières parties :</b> ${last.map(g=>g.score).join(' · ')}</p>`:''}`;
+}
+$('#profiles').addEventListener('click',e=>{const b=e.target.closest('.chip');if(b){db.cur=b.dataset.n;save();renderHome()}});
+$('#newp').addEventListener('submit',e=>{e.preventDefault();const n=$('#pname').value.trim();if(!n)return;
+  if(!db.players[n])db.players[n]={best:0,games:[],miss:{},ok:{}};db.cur=n;$('#pname').value='';save();renderHome()});
+
+/* ---------- audio ---------- */
+let ac=null;
+function tone(f,d=.12,type='triangle',when=0){if(!ac)return;try{const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.value=f;
+  const t=ac.currentTime+when;g.gain.setValueAtTime(.18,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+d)}catch(e){}}
+const sGood=()=>{tone(660);tone(880,.15,'triangle',.08)};
+const sWin=()=>[523,659,784,1047].forEach((f,i)=>tone(f,.18,'square',i*.08));
+const sBad=()=>tone(160,.25,'sawtooth');
+
+/* ---------- confetti ---------- */
+const cv=$('#fx'),cx=cv.getContext('2d');let parts=[],raf=0;
+function confetti(){cv.width=innerWidth;cv.height=innerHeight;
+  const cols=['#ffd23f','#2fbf71','#fff','#1c1a2b','#4cc9f0'];
+  for(let i=0;i<90;i++)parts.push({x:innerWidth/2,y:innerHeight*.3,vx:(Math.random()-.5)*14,vy:-Math.random()*12-4,r:Math.random()*6+4,c:cols[rnd(5)],a:Math.random()*6,life:90});
+  if(!raf)loop()}
+function loop(){cx.clearRect(0,0,cv.width,cv.height);
+  parts=parts.filter(p=>p.life-->0);
+  for(const p of parts){p.x+=p.vx;p.y+=p.vy;p.vy+=.45;p.a+=.2;cx.save();cx.translate(p.x,p.y);cx.rotate(p.a);cx.fillStyle=p.c;cx.fillRect(-p.r,-p.r/2,p.r*2,p.r);cx.restore()}
+  raf=parts.length?requestAnimationFrame(loop):0;if(!raf)cx.clearRect(0,0,cv.width,cv.height)}
+
+/* ---------- game state ---------- */
+let G=null;
+function flash(t){const m=$('#msg');m.textContent=t;m.classList.remove('show');void m.offsetWidth;m.classList.add('show')}
+function pickNumber(){
+  const p=player(),pool=G.review||Array.from({length:99},(_,i)=>i+2);
+  const w=pool.map(n=>G.recent.includes(n)&&pool.length>6?0:1+3*(p.miss[n]||0));
+  let t=Math.random()*w.reduce((a,b)=>a+b,0);
+  for(let i=0;i<pool.length;i++){t-=w[i];if(t<=0)return pool[i]}
+  return pool[rnd(pool.length)];
+}
+function nextNumber(){
+  const n=pickNumber();G.recent=[n,...G.recent].slice(0,8);
+  G.n=n;G.sol=pairs(n);G.got=[];G.err=false;G.slots=[null,null];
+  const divs=[...new Set(G.sol.flat())];
+  const others=shuffle(Array.from({length:49},(_,i)=>i+2).filter(x=>!divs.includes(x)));
+  const near=others.filter(x=>divs.some(d=>Math.abs(d-x)===1));
+  const fill=[...new Set([...near.slice(0,4),...others])].slice(0,Math.max(5,14-divs.length));
+  G.hand=[...divs,...fill].sort((a,b)=>a-b);
+  const t=$('#target');t.textContent=n;t.classList.remove('pop');void t.offsetWidth;t.classList.add('pop');
+  drawBoard();
+}
+function drawBoard(){
+  const k=G.got.length;
+  $('#left').textContent=k?`${k} trouvée${k>1?'s':''}… il en reste !`:'Trouve toutes les multiplications !';
+  $('#found').innerHTML=G.got.map(([a,b])=>`<span>${a} × ${b}</span>`).join('');
+  $('#hand').innerHTML=G.hand.map(v=>`<div class="card" data-v="${v}">${v}</div>`).join('')+'<div class="card none" data-v="none">Aucune !</div>';
+  drawSlots();drawHud();
+}
+function drawSlots(){document.querySelectorAll('.slot').forEach((s,i)=>{const v=G.slots[i];s.textContent=v??'';s.classList.toggle('full',v!=null)})}
+function drawHud(){
+  $('#score').textContent=G.score;
+  const m=G.streak>=6?3:G.streak>=3?2:1;$('#mult').textContent=m>1?'×'+m:'';
+  const s=Math.max(0,G.left);$('#time').textContent=`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;
+  $('#bar i').style.width=(s/DUR*100)+'%';$('#bar').classList.toggle('low',s<=15);
+}
+const multi=()=>G.streak>=6?3:G.streak>=3?2:1;
+function miss(){if(!G.err){G.err=true;const p=player();p.miss[G.n]=(p.miss[G.n]||0)+1;G.missed.add(G.n)}G.streak=0;sBad();
+  const e=$('#eq');e.classList.remove('shake');void e.offsetWidth;e.classList.add('shake')}
+function solved(bonus){
+  const p=player();p.ok[G.n]=(p.ok[G.n]||0)+1;if(!G.err&&p.miss[G.n])p.miss[G.n]--;
+  G.score+=bonus;G.solved++;sWin();confetti();drawHud();G.lock=true;
+  setTimeout(()=>{G.lock=false;if(G.left>0)nextNumber()},900);
+}
+function check(){
+  const [a,b]=G.slots;if(a==null||b==null)return;
+  const k=[Math.min(a,b),Math.max(a,b)];G.lock=true;
+  if(a*b===G.n){
+    if(G.got.some(g=>g[0]===k[0]))flash('Déjà trouvée !');
+    else{G.got.push(k);G.streak++;G.score+=10*multi();sGood();$('#eq').classList.add('good');
+      if(G.got.length===G.sol.length){flash(G.sol.length>1?'Toutes trouvées !':'Bravo !');setTimeout(()=>{$('#eq').classList.remove('good');solved(5*G.sol.length)},450);return}
+      flash('+'+10*multi())}
+  }else{miss();flash(`${a} × ${b} = ${a*b}`)}
+  setTimeout(()=>{$('#eq').classList.remove('good');G.slots=[null,null];G.lock=false;drawBoard()},700);
+}
+function playNone(){
+  if(G.lock)return;
+  if(!G.sol.length){G.streak++;flash('Nombre premier !');G.score+=15*multi();solved(0)}
+  else{miss();flash(G.got.length?'Il en reste !':'Il y en a !')}
+}
+function place(v,i){
+  if(G.lock)return;
+  if(v==='none'){playNone();return}
+  if(i==null)i=G.slots[0]==null?0:1;
+  G.slots[i]=+v;drawSlots();tone(440,.05);check();
+}
+
+/* ---------- drag & drop (touch + mouse) ---------- */
+let drag=null;
+$('#hand').addEventListener('pointerdown',e=>{
+  const c=e.target.closest('.card');if(!c||G.lock)return;e.preventDefault();
+  const g=c.cloneNode(true);g.classList.add('ghost');g.style.left=e.clientX+'px';g.style.top=e.clientY+'px';document.body.appendChild(g);
+  drag={v:c.dataset.v,g,x:e.clientX,y:e.clientY,moved:false};
+});
+const targetAt=(x,y)=>{const el=document.elementFromPoint(x,y);return el&&(el.closest('.slot')||el.closest('#eq'))};
+addEventListener('pointermove',e=>{if(!drag)return;
+  drag.g.style.left=e.clientX+'px';drag.g.style.top=e.clientY+'px';
+  if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>8)drag.moved=true;
+  document.querySelectorAll('.over').forEach(o=>o.classList.remove('over'));
+  const t=targetAt(e.clientX,e.clientY);if(t)t.classList.add('over');
+});
+const endDrag=e=>{if(!drag)return;const d=drag;drag=null;d.g.remove();
+  document.querySelectorAll('.over').forEach(o=>o.classList.remove('over'));
+  if(!d.moved){place(d.v);return}
+  const t=targetAt(e.clientX,e.clientY);if(!t)return;
+  place(d.v,t.classList.contains('slot')&&G.slots[+t.dataset.i]==null?+t.dataset.i:undefined);
+};
+addEventListener('pointerup',endDrag);addEventListener('pointercancel',e=>{if(drag){drag.g.remove();drag=null}});
+$('#eq').addEventListener('click',e=>{const s=e.target.closest('.slot');if(s&&!G.lock){G.slots[+s.dataset.i]=null;drawSlots()}});
+
+/* ---------- flow ---------- */
+function show(id){document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id===id))}
+function start(review){
+  try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}
+  const p=player();
+  const pool=review?Object.entries(p.miss).filter(e=>e[1]>0).map(e=>+e[0]):null;
+  G={score:0,streak:0,left:DUR,solved:0,missed:new Set(),recent:[],review:pool&&pool.length?pool:null,lock:false};
+  show('game');nextNumber();
+  clearInterval(G.tick);G.tick=setInterval(()=>{G.left--;drawHud();if(G.left<=0)finish()},1000);
+}
+function finish(){
+  clearInterval(G.tick);const p=player();const rec=G.score>p.best;
+  if(rec)p.best=G.score;p.games.push({d:Date.now(),score:G.score,solved:G.solved});p.games=p.games.slice(-50);save();
+  $('#endbox').innerHTML=`<b class="score">${G.score}</b><p style="text-align:center;margin:6px 0 14px;font-weight:800">${rec?'Nouveau record !':'Record : '+p.best}</p>
+   <div class="stats"><div class="stat"><b>${G.solved}</b><span>nombres réussis</span></div><div class="stat"><b>${G.missed.size}</b><span>avec erreur</span></div><div class="stat"><b>${p.games.length}</b><span>parties</span></div></div>
+   ${G.missed.size?`<p class="muted"><b>À retravailler :</b> ${[...G.missed].sort((a,b)=>a-b).map(n=>`${n} = ${pairs(n).map(q=>q.join('×')).join(', ')||'premier'}`).join(' · ')}</p>`:''}`;
+  show('end');if(rec)confetti();
+}
+$('#play').onclick=()=>start(false);
+$('#review').onclick=()=>start(true);
+$('#again').onclick=()=>start(!!G.review);
+$('#menu').onclick=()=>{renderHome();show('home')};
+$('#quit').onclick=()=>{clearInterval(G.tick);renderHome();show('home')};
+$('#skip').onclick=()=>{if(G.lock)return;if(G.sol.length&&G.got.length<G.sol.length||!G.sol.length){miss();flash(G.sol.length?G.sol.map(q=>q.join('×')).join('  '):'Premier !')}G.lock=true;setTimeout(()=>{G.lock=false;nextNumber()},1100)};
+renderHome();
+}
+</script>
+</body>
+</html>
